@@ -5,7 +5,13 @@ import streamlit as st
 from app_model.db import connect_database
 from app_model.schema import create_user_table
 from app_model.session import init_session, log_in, log_out
-from app_model.users import get_user, login_user, register_user
+from app_model.users import (
+    get_user,
+    login_user,
+    register_user,
+    create_recovery_code,
+    reset_password
+)
 
 st.set_page_config(page_title="CST1510 Data App", layout="wide")
 
@@ -24,6 +30,18 @@ if st.session_state["logged_in"]:
 
     st.write("Use the sidebar to explore and manage the data.")
     st.write("Account role:", st.session_state["role"])
+    # Allow existing users to create a recovery code
+    user = get_user(conn, st.session_state["username"])
+
+    if user is not None and user[4] is None:
+        st.info("You have not set up a recovery code yet.")
+
+        if st.button("Generate recovery code"):
+            code = create_recovery_code(
+                conn, st.session_state["username"]
+            )
+            st.warning("Save your recovery code somewhere safe.")
+            st.code(code)
 
     if st.button("Log out"):
         log_out()
@@ -31,7 +49,9 @@ if st.session_state["logged_in"]:
         st.rerun()
 
 else:
-    login_tab, register_tab = st.tabs(["Log in", "Register"])
+    login_tab, register_tab, reset_tab = st.tabs(
+    ["Log in", "Register", "Forgot Password"]
+)
 
     # Login form
     with login_tab:
@@ -59,7 +79,11 @@ else:
     # Registration form
     with register_tab:
         st.subheader("Create an account")
-        st.info("Your password must contain at least 8 characters.")
+        st.info(
+             "Your password must contain at least 8 characters, "
+             "including an uppercase letter, a lowercase letter, "
+             "a number and a special character."
+      )
 
         with st.form("register_form"):
             new_name = st.text_input("Choose a username")
@@ -82,8 +106,51 @@ else:
 
                 if ok:
                     st.success(message)
+
+                    code = create_recovery_code(conn, new_name.strip())
+
+                    st.warning("Save your recovery code somewhere safe.")
+                    st.code(code)
+
                     st.info("You can now log in using your account.")
                 else:
                     st.error(message)
+
+        # Password reset form
+        with reset_tab:
+            st.subheader("Reset your password")
+            st.info("Enter your username and recovery code.")
+
+            with st.form("reset_form"):
+                reset_name = st.text_input("Username")
+                recovery_code = st.text_input(
+                    "Recovery code", type="password"
+                )
+                reset_pass = st.text_input(
+                    "New password", type="password"
+                )
+                reset_confirm = st.text_input(
+                    "Confirm new password", type="password"
+                )
+                reset_submitted = st.form_submit_button("Reset password")
+
+            if reset_submitted:
+                if not reset_name.strip() or not recovery_code or not reset_pass or not reset_confirm:
+                    st.error("Please complete all fields.")
+
+                elif reset_pass != reset_confirm:
+                    st.error("The two passwords do not match.")
+
+                else:
+                    ok, result = reset_password(
+                        conn, reset_name, recovery_code, reset_pass
+                    )
+
+                    if ok:
+                        st.success("Password reset successfully.")
+                        st.warning("Save your new recovery code somewhere safe.")
+                        st.code(result)
+                    else:
+                        st.error(result)
 
 conn.close()

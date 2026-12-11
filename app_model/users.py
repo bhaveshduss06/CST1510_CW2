@@ -2,6 +2,7 @@
 
 import bcrypt
 import sqlite3
+import secrets
 
 
 def generate_hash(password):
@@ -71,6 +72,19 @@ def register_user(conn, username, password):
 
     if len(password) < 8:
         return False, "Password must be at least 8 characters."
+    
+    # Check that the password meets the security requirements
+    if not any(char.isupper() for char in password):
+        return False, "Password must contain an uppercase letter."
+
+    if not any(char.islower() for char in password):
+        return False, "Password must contain a lowercase letter."
+
+    if not any(char.isdigit() for char in password):
+        return False, "Password must contain a number."
+
+    if not any(not char.isalnum() and not char.isspace() for char in password):
+        return False, "Password must contain a special character."
 
     # Bcrypt has a limit of 72 bytes
     if len(password.encode("utf-8")) > 72:
@@ -128,3 +142,78 @@ def migrate_users_file(conn, path):
                 added += 1
 
     return added
+
+
+def create_recovery_code(conn, username):
+    """Generate and store a secure recovery code."""
+
+    code = secrets.token_urlsafe(24)
+    hashed = generate_hash(code)
+
+    # Store the hashed recovery code
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE users SET recovery_hash = ? WHERE username = ?",
+        (hashed, username)
+    )
+    conn.commit()
+
+    return code
+
+
+def reset_password(conn, username, code, new_password):
+    """Reset a password using a valid recovery code."""
+
+    user = get_user(conn, username.strip())
+
+    # Check the recovery code
+    if user is None or user[4] is None:
+        return False, "Invalid username or recovery code."
+
+    if len(code.encode("utf-8")) > 72:
+        return False, "Invalid username or recovery code."
+
+    if not is_valid_hash(code, user[4]):
+        return False, "Invalid username or recovery code."
+
+    # Check the new password requirements
+    if len(new_password) < 8:
+        return False, "Password must be at least 8 characters."
+
+    if not any(char.isupper() for char in new_password):
+        return False, "Password must contain an uppercase letter."
+
+    if not any(char.islower() for char in new_password):
+        return False, "Password must contain a lowercase letter."
+
+    if not any(char.isdigit() for char in new_password):
+        return False, "Password must contain a number."
+
+    if not any(not char.isalnum() and not char.isspace()
+               for char in new_password):
+        return False, "Password must contain a special character."
+
+    if len(new_password.encode("utf-8")) > 72:
+        return False, "Password is too long."
+
+    # Generate a new password hash and recovery code
+    hashed = generate_hash(new_password)
+    new_code = secrets.token_urlsafe(24)
+    recovery_hash = generate_hash(new_code)
+
+    # Update the password and replace the old recovery code
+    cur = conn.cursor()
+    cur.execute(
+        """UPDATE users
+           SET password_hash = ?, recovery_hash = ?
+           WHERE id = ? AND recovery_hash = ?""",
+        (hashed, recovery_hash, user[0], user[4])
+    )
+
+    if cur.rowcount != 1:
+        conn.rollback()
+        return False, "Invalid or already used recovery code."
+
+    conn.commit()
+
+    return True, new_code

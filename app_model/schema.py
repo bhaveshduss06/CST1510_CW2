@@ -16,5 +16,15 @@ def create_user_table(conn):
         )
     """)
 
+    # Check the existing columns
+    cur.execute("PRAGMA table_info(users)")
+    columns = [column[1] for column in cur.fetchall()]
+
+    # Add the recovery column if it does not exist
+    if "recovery_hash" not in columns:
+        cur.execute(
+            "ALTER TABLE users ADD COLUMN recovery_hash TEXT"
+        )
+
     # Save the changes to the database
     conn.commit()

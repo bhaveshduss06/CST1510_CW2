@@ -5,6 +5,7 @@ Week 11: Dashboard showing numbers and charts about the data.
 # Question: Which continent has the highest average number of COVID-19 cases?
 
 import streamlit as st
+import plotly.express as px
 
 from app_model.db import connect_database
 from app_model.records import get_all_records
@@ -62,24 +63,104 @@ if df.empty:
 # Display summary statistics
 st.subheader("Overview")
 
+# Display summary statistics in cards
 c1, c2, c3 = st.columns(3)
 
-c1.metric("Rows", len(df))
-c2.metric(f"Average {value}", round(df[value].mean(), 2))
-c3.metric(f"Highest {value}", df[value].max())
+c1.metric(
+    "Total Records",
+    f"{len(df):,}",
+    border=True
+)
+
+c2.metric(
+    f"Average {value.capitalize()}",
+    f"{df[value].mean():,.2f}",
+    border=True
+)
+
+c3.metric(
+    f"Highest {value.capitalize()}",
+    f"{df[value].max():,.0f}",
+    border=True
+)
+
+# Display an interactive world map
+st.subheader("Global COVID-19 Statistics")
+st.caption("Hover over a country to explore its statistics.")
+
+fig = px.choropleth(
+    df,
+    locations="country",
+    locationmode="country names",
+    color=value,
+    hover_name="country",
+    color_continuous_scale="Plasma",
+    projection="natural earth",
+    template="plotly_dark"
+)
+
+# Improve the appearance of the map
+fig.update_geos(
+    showframe=False,
+    showcoastlines=False,
+    showcountries=True,
+    countrycolor="#475569",
+    showland=True,
+    landcolor="#243B64",
+    showocean=True,
+    oceancolor="rgba(0,0,0,0)",
+    bgcolor="rgba(0,0,0,0)"
+)
+
+
+# Adjust the map size and layout
+fig.update_layout(
+    height=550,
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(0,0,0,0)",
+    margin=dict(l=0, r=0, t=20, b=0),
+    coloraxis_colorbar=dict(
+        title=value.capitalize()
+    )
+)
+
+st.plotly_chart(fig, use_container_width=True, theme=None)
 
 # Display bar charts
+# Display the top 10 categories
 left, right = st.columns(2)
 
-left.subheader(f"Rows per {category}")
-left.bar_chart(df[category].value_counts())
+# Count the records in each category
+row_counts = df[category].value_counts().head(10)
 
-right.subheader(f"Average {value} per {category}")
-right.bar_chart(df.groupby(category)[value].mean())
+left.subheader(f"Top 10 {category} by record count")
+left.bar_chart(
+    row_counts,
+    color="#A855F7",
+    horizontal=True
+)
 
-# Display a line chart
-st.subheader(f"Every row: {value}")
-st.line_chart(df[value].reset_index(drop=True))
+# Calculate the highest average values
+top_average = df.groupby(category)[value].mean()
+top_average = top_average.sort_values(ascending=False).head(10)
+
+right.subheader(f"Top 10 {category} by average {value}")
+right.bar_chart(
+    top_average,
+    color="#22D3EE",
+    horizontal=True
+)
+
+# Display the selected measurement across records
+st.subheader(f"Distribution of {value.capitalize()}")
+
+st.line_chart(
+    df[value].reset_index(drop=True),
+    color="#A855F7",
+    height=300
+)
+
+st.caption("Each point represents a record, not a date.")
 
 # Exercise: compare average cases by continent
 st.subheader("Average COVID-19 cases by continent")
@@ -88,7 +169,11 @@ average_cases = df.groupby("continent")["cases"].mean()
 average_cases = average_cases.dropna().sort_values(ascending=False)
 
 if not average_cases.empty:
-    st.bar_chart(average_cases)
+    st.bar_chart(
+    average_cases,
+    color="#8B5CF6",
+    horizontal=True
+)
 
     highest_continent = average_cases.idxmax()
     highest_average = average_cases.max()
@@ -102,11 +187,21 @@ else:
     st.info("No case data is available for this selection.")
 
 # Compare average deaths across the selected continents
-average_deaths = df.groupby("continent")["deaths"].mean()
-
 st.subheader("Average COVID-19 deaths by continent")
 
-st.bar_chart(average_deaths)
+average_deaths = df.groupby("continent")["deaths"].mean()
+average_deaths = average_deaths.dropna().sort_values(ascending=False)
 
-# Display the continent with the highest average
-st.write("Highest average deaths:", average_deaths.idxmax())
+if not average_deaths.empty:
+    st.bar_chart(
+        average_deaths,
+        color="#F472B6",
+        horizontal=True
+    )
+
+    st.success(
+        f"{average_deaths.idxmax()} has the highest average "
+        f"number of deaths: {average_deaths.max():,.2f}"
+    )
+else:
+    st.info("No death data is available for this selection.")
