@@ -3,7 +3,7 @@
 import os
 import streamlit as st
 
-from app_model.ai import AI_PROVIDER, ask_ai
+from app_model.ai import AI_PROVIDER, DataAssistant
 from app_model.db import connect_database
 from app_model.records import get_all_records
 from app_model.session import require_login
@@ -67,9 +67,8 @@ if question:
         st.write(question)
 
     with st.spinner("Thinking..."):
-        answer = ask_ai(
-            question, df, api_key, st.session_state["chat"]
-        )
+        assistant = DataAssistant(df, api_key)
+        answer = assistant.ask(question, st.session_state["chat"])
 
     with st.chat_message("assistant"):
         st.write(answer)

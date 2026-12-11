@@ -108,3 +108,22 @@ def ask_ai(question, df, api_key=None, history=None, client=None):
         return f"The AI service returned an error: {error}"
 
     return response.choices[0].message.content
+
+class DataAssistant:
+    """Manage AI questions about the dataset."""
+
+    def __init__(self, df, api_key):
+        """Store the dataset and API key."""
+        self.df = df
+        self.api_key = api_key
+        self.client = make_client(api_key)
+
+    def ask(self, question, history=None):
+        """Send a question and return the AI answer."""
+        return ask_ai(
+            question,
+            self.df,
+            self.api_key,
+            history,
+            self.client
+        )
